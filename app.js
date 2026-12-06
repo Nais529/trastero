@@ -86,7 +86,7 @@ async function addCat(nombre) {
 }
 
 /* ---------- Búsqueda ---------- */
-const hay = it => norm([it.nombre, pathOf(it.lugar), catNames(it).join(' '), it.descripcion, (it.etiquetas || []).join(' ')].join(' '));
+const hay = it => norm([it.nombre, pathOf(it.lugar), catNames(it).join(' '), it.descripcion, (it.etiquetas || []).join(' '), it.prestado ? 'prestado ' + it.prestado.a : ''].join(' '));
 const matches = (it, q) => norm(q).split(/\s+/).filter(Boolean).every(w => hay(it).includes(w));
 
 /* ---------- Ajustes ---------- */
@@ -129,7 +129,7 @@ const FIND = { type: 'object', additionalProperties: false, required: ['ids', 'r
 const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
 
 /* ---------- Utilidades de UI ---------- */
-let here = null, catSel = null, aiIds = null, current = null, draft = null, toastT;
+let here = null, catSel = null, prestSel = false, aiIds = null, current = null, draft = null, toastT;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 3500); }
 function busy(btn, on, label) { btn.disabled = on; if (on) { btn.dataset.l = btn.innerHTML; btn.innerHTML = `<span class="busy"></span>${label}`; } else if (btn.dataset.l) btn.innerHTML = btn.dataset.l; }
 const VIEWS = ['home', 'form', 'detail', 'ajustes', 'sitios'];
@@ -182,12 +182,14 @@ function render() {
   const enSitio = items.filter(i => under(i.lugar, here)), conCat = c => enSitio.filter(i => (i.categorias || []).includes(c)).length;
   let list;
   if (aiIds) list = aiIds.map(id => items.find(i => i.id === id)).filter(Boolean);
-  else list = enSitio.filter(i => (!catSel || (i.categorias || []).includes(catSel)) && (!q || matches(i, q))).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
-  const n = catSel ? conCat(catSel) : enSitio.length, cn = cats.find(c => c.id === catSel)?.nombre;
-  $('#count').textContent = `${n === 1 ? '1 cosa' : n + ' cosas'}${cn ? ' de ' + cn : ''}${here ? ' en ' + node(here).nombre : cn ? '' : ' guardadas'}`;
-  const cs = catsSorted().filter(c => c.id === catSel || conCat(c.id));
-  $('#cats').innerHTML = cs.map(c => `<button class="chip" data-c="${esc(c.id)}" aria-pressed="${c.id === catSel}">🏷️ ${esc(c.nombre)}<small>${conCat(c.id)}</small></button>`).join('');
-  $('#cats').hidden = !cs.length;
+  else list = enSitio.filter(i => (!catSel || (i.categorias || []).includes(catSel)) && (!prestSel || i.prestado) && (!q || matches(i, q))).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+  const n = enSitio.filter(i => (!catSel || (i.categorias || []).includes(catSel)) && (!prestSel || i.prestado)).length, cn = cats.find(c => c.id === catSel)?.nombre;
+  $('#count').textContent = `${n === 1 ? '1 cosa' : n + ' cosas'}${prestSel ? (n === 1 ? ' prestada' : ' prestadas') : ''}${cn ? ' de ' + cn : ''}${here ? ' en ' + node(here).nombre : cn || prestSel ? '' : ' guardadas'}`;
+  const cs = catsSorted().filter(c => c.id === catSel || conCat(c.id)), np = enSitio.filter(i => i.prestado).length;
+  $('#cats').innerHTML = (np || prestSel ? `<button class="chip" data-p="1" aria-pressed="${prestSel}">🤝 Prestados<small>${np}</small></button>` : '')
+    + cs.map(c => `<button class="chip" data-c="${esc(c.id)}" aria-pressed="${c.id === catSel}">🏷️ ${esc(c.nombre)}<small>${conCat(c.id)}</small></button>`).join('');
+  $('#cats').hidden = !cs.length && !np && !prestSel;
+  drawBackupBanner();
   $('#ask').hidden = !q || !cfg.key;
   $('#crumbs').innerHTML = nodes.length ? crumbsHtml(here) : '';
   const ks = kids(here);
@@ -200,7 +202,7 @@ function render() {
     : items.length ? `<div class="empty"><span class="marker">Nada por aquí</span>${q ? (cfg.key ? 'Prueba «Preguntar a la IA» u otras palabras.' : 'Prueba con otras palabras.') : 'Aquí todavía no has guardado nada.'}</div>`
     : `<div class="empty"><span class="marker">Aún no hay nada</span><ol><li>Pulsa <b>＋ Guardar algo</b>.</li><li>Haz una foto, di qué es y elige dónde está.</li><li>Cuando lo necesites, búscalo aquí arriba.</li></ol></div>`);
 }
-const card = i => `<button class="card" data-id="${esc(i.id)}">${i.foto && urls.get(i.foto) ? `<img src="${esc(urls.get(i.foto))}" alt="" loading="lazy">` : '<span class="nofoto">📦</span>'}<span class="lbl"><b class="marker">${esc(i.nombre)}</b><span class="loc">${i.punto ? '📍 ' : ''}${esc(chain(i.lugar).slice(-2).map(n => n.nombre).join(' › ')) || 'Sin sitio'}</span></span></button>`;
+const card = i => `<button class="card" data-id="${esc(i.id)}">${i.foto && urls.get(i.foto) ? `<img src="${esc(urls.get(i.foto))}" alt="" loading="lazy">` : '<span class="nofoto">📦</span>'}<span class="lbl"><b class="marker">${esc(i.nombre)}</b><span class="loc">${i.prestado ? `🤝 Prestado a ${esc(i.prestado.a)}` : (i.punto ? '📍 ' : '') + (esc(chain(i.lugar).slice(-2).map(n => n.nombre).join(' › ')) || 'Sin sitio')}</span></span></button>`;
 $('#list').onclick = async e => {
   const c = e.target.closest('.card'); if (c) return openDetail(c.dataset.id);
   const s = e.target.closest('[data-sug]'); if (!s || s.getAttribute('aria-pressed') === 'true') return;
@@ -209,7 +211,23 @@ $('#list').onclick = async e => {
 };
 const goNode = e => { const b = e.target.closest('[data-n]'); if (!b) return; here = b.dataset.n || null; aiIds = null; $('#answer').hidden = true; render(); };
 $('#crumbs').onclick = goNode; $('#chips').onclick = goNode;
-$('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; catSel = catSel === b.dataset.c ? null : b.dataset.c; aiIds = null; $('#answer').hidden = true; render(); };
+$('#cats').onclick = e => {
+  const b = e.target.closest('[data-c],[data-p]'); if (!b) return;
+  if (b.dataset.p) prestSel = !prestSel; else catSel = catSel === b.dataset.c ? null : b.dataset.c;
+  aiIds = null; $('#answer').hidden = true; render();
+};
+
+/* Aviso de copia de seguridad: mientras todo esté solo en el móvil, es lo que evita perderlo. */
+const DIA = 864e5;
+function drawBackupBanner() {
+  const last = +localStorage.getItem('lastBackup') || 0, snooze = +localStorage.getItem('snoozeBackup') || 0;
+  const dias = Math.floor((Date.now() - last) / DIA);
+  const show = items.length >= 5 && Date.now() - last > 14 * DIA && Date.now() > snooze;
+  $('#bkBanner').hidden = !show;
+  if (show) $('#bkTxt').textContent = `💾 ${last ? `Hace ${dias} días que no haces copia de seguridad` : 'Aún no has hecho ninguna copia de seguridad'}. Tus ${items.length} cosas solo están en este móvil.`;
+}
+$('#bkLater').onclick = () => { localStorage.setItem('snoozeBackup', Date.now() + 3 * DIA); drawBackupBanner(); };
+$('#bkNow').onclick = async () => { const b = $('#bkNow'); busy(b, true, 'Preparando…'); const ok = await exportar(); busy(b, false); if (ok) { toast('Copia hecha ✔'); drawBackupBanner(); } };
 $('#q').oninput = () => { aiIds = null; $('#answer').hidden = true; render(); };
 $('#q').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); if (cfg.key && !items.some(i => matches(i, e.target.value))) $('#ask').click(); } };
 
@@ -220,7 +238,7 @@ $('#ask').onclick = async () => {
   const lines = items.map(i => [i.id, i.nombre, pathOf(i.lugar), catNames(i).join(', '), i.descripcion, (i.etiquetas || []).join(', ')].map(x => String(x ?? '').replace(/[|\n]/g, ' ')).join(' | ')).join('\n');
   busy($('#ask'), true, 'Buscando…');
   try {
-    const r = await ia([{ type: 'text', text: `Eres el buscador de un inventario de casa. Una línea por objeto: id | nombre | dónde está | detalle | descripción | palabras clave | nota original.\n\n${lines}\n\nLa persona busca: "${q}"\nPuede describirlo con otras palabras, por su uso, de forma vaga o con faltas. Devuelve en "ids" los ids que encajan (el más probable primero, máximo 8) y en "respuesta" una frase corta en español diciendo dónde está. Si nada encaja, "ids" vacío y dilo en "respuesta".` }], FIND);
+    const r = await ia([{ type: 'text', text: `Eres el buscador de un inventario de casa. Una línea por objeto: id | nombre | dónde está | categorías | descripción | palabras clave.\n\n${lines}\n\nLa persona busca: "${q}"\nPuede describirlo con otras palabras, por su uso, de forma vaga o con faltas. Devuelve en "ids" los ids que encajan (el más probable primero, máximo 8) y en "respuesta" una frase corta en español diciendo dónde está. Si nada encaja, "ids" vacío y dilo en "respuesta".` }], FIND);
     aiIds = (r.ids || []).map(String).filter(id => items.some(i => i.id === id));
     $('#answer').textContent = r.respuesta || ''; $('#answer').hidden = !r.respuesta;
   } catch (e) { toast(iaError(e)); }
@@ -240,9 +258,10 @@ $('#chooser').onclick = e => {
   else $('#nombre').focus();
 };
 
-function openForm(it) {
-  const lugar = it ? it.lugar : (here || (node(cfg.last) ? cfg.last : null));
-  draft = { item: it, fotoBlob: null, lugar, punto: it?.punto || null, nodoBlob: null, nodoUrl: '', cats: it ? [...(it.categorias || [])] : catSel ? [catSel] : [] };
+function openForm(it, keep) { // keep: {lugar, cats} para "Guardar y añadir otro"
+  const lugar = it ? it.lugar : keep ? keep.lugar : (here || (node(cfg.last) ? cfg.last : null));
+  draft = { item: it, fotoBlob: null, lugar, punto: it?.punto || null, nodoBlob: null, nodoUrl: '', cats: it ? [...(it.categorias || [])] : keep ? [...keep.cats] : catSel ? [catSel] : [] };
+  $('#saveMore').hidden = !!it;
   drawCats();
   for (const k of ['nombre', 'descripcion']) $('#' + k).value = it?.[k] || '';
   $('#puntoBox').open = !!it?.punto;
@@ -250,7 +269,7 @@ function openForm(it) {
   setPrev(it?.foto ? urls.get(it.foto) : '');
   drawLugar();
   $('#fill').hidden = !cfg.key;
-  go('form');
+  if ($('#form').hidden) go('form'); else window.scrollTo(0, 0);
 }
 function setPrev(src) { $('#prev').hidden = !src; if (src) $('#prev').src = src; else $('#prev').removeAttribute('src'); $('#photoBtn .ph').hidden = !!src; }
 $('#photoBtn').onclick = () => $('#fotoCam').click();
@@ -345,9 +364,11 @@ async function fill() {
 }
 $('#fill').onclick = () => fill();
 
-$('#save').onclick = async () => {
+$('#save').onclick = () => guardar(false);
+$('#saveMore').onclick = () => guardar(true);
+async function guardar(otro) {
   stopMic();
-  const btn = $('#save');
+  const btn = otro ? $('#saveMore') : $('#save');
   // Un solo toque: si no hay nombre y hay IA, primero que lo rellene.
   if (!$('#nombre').value.trim() && cfg.key && ($('#descripcion').value.trim() || draft.fotoBlob)) { busy(btn, true, 'La IA lo está mirando…'); await fill(); busy(btn, false); }
   const nombre = $('#nombre').value.trim();
@@ -369,11 +390,12 @@ $('#save').onclick = async () => {
     await gcFotos(viejas);
     if (draft.lugar) cfg.last = draft.lugar;
     navigator.storage?.persist?.();
+    if (otro) { busy(btn, false); toast(`«${nombre}» guardado ✔ Ahora el siguiente.`); openForm(null, { lugar: draft.lugar, cats: draft.cats }); return; }
     toast('Guardado ✔');
     current = it.id; history.back();
   } catch { toast('No se ha podido guardar. Prueba otra vez.'); }
   busy(btn, false);
-};
+}
 
 /* ---------- Detalle ---------- */
 function fillDetail(id) {
@@ -381,6 +403,8 @@ function fillDetail(id) {
   current = id;
   $('#dNombre').textContent = it.nombre;
   $('#dUbic').textContent = pathOf(it.lugar) || 'Sin sitio';
+  $('#dPrest').hidden = !it.prestado; $('#prestar').hidden = !!it.prestado;
+  if (it.prestado) $('#dPrestTxt').textContent = `🤝 Prestado a ${it.prestado.a} el ${new Date(it.prestado.desde).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}. Su sitio:`;
   $('#dCats').innerHTML = catNames(it).map(n => `<span class="tag">🏷️ ${esc(n)}</span>`).join(''); $('#dCats').hidden = !catNames(it).length;
   $('#dDesc').textContent = it.descripcion || '';
   const f = it.foto && urls.get(it.foto); $('#dFoto').hidden = !f; if (f) $('#dFoto').src = f;
@@ -393,6 +417,16 @@ function fillDetail(id) {
 function openDetail(id) { if (fillDetail(id)) go('detail'); }
 $('#edit').onclick = () => openForm(items.find(i => i.id === current));
 $('#moved').onclick = () => { openForm(items.find(i => i.id === current)); openPicker(); };
+async function setPrestado(valor) {
+  const it = items.find(i => i.id === current); if (!it) return;
+  if (valor) it.prestado = valor; else delete it.prestado;
+  it.actualizado = Date.now(); await put('items', it); fillDetail(it.id); render();
+}
+$('#prestar').onclick = () => {
+  const a = prompt('¿A quién se lo has prestado?')?.trim();
+  if (a) setPrestado({ a, desde: Date.now() }).then(() => toast('Apuntado ✔'));
+};
+$('#devuelto').onclick = () => setPrestado(null).then(() => toast('De vuelta en su sitio ✔'));
 $('#del').onclick = async () => {
   const b = $('#del');
   if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '¿Seguro? Toca otra vez'; return; }
@@ -455,14 +489,17 @@ $('#testKey').onclick = async () => {
   catch (e) { $('#keyMsg').textContent = iaError(e); }
   busy(b, false);
 };
-$('#export').onclick = async () => {
+// Devuelve true si la copia se ha compartido o descargado (para el aviso de copia).
+async function exportar() {
   const fotos = {};
   for (const id of refs()) { const b = await getFoto(id); if (b) fotos[id] = await b64(b); }
   const file = new File([JSON.stringify({ app: 'dondeesta', v: 3, items, sitios: nodes, categorias: cats, fotos })], `trastero-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const hecho = () => { localStorage.setItem('lastBackup', Date.now()); return true; };
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return hecho(); } catch (e) { if (e.name === 'AbortError') return false; } }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }); a.click();
-  $('#bkMsg').textContent = `Copia con ${items.length} cosas descargada.`;
-};
+  return hecho();
+}
+$('#export').onclick = async () => { if (await exportar()) $('#bkMsg').textContent = `Copia con ${items.length} cosas hecha.`; };
 $('#import').onclick = () => $('#importIn').click();
 $('#importIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;

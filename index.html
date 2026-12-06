@@ -93,6 +93,7 @@ textarea{resize:vertical;min-height:84px}
 .crumbs button{min-height:36px;padding:0 6px;border:0;background:none;color:var(--tape);font-size:15px}
 .crumbs button[aria-current]{color:var(--ink)}
 .crumbs .sep{color:var(--muted)}
+.banner{margin:14px 18px 0;padding:14px;border-radius:14px;background:light-dark(#fff3c4,#3a3012);border:1.5px solid light-dark(#e8c95a,#6b5a1e);display:grid;gap:10px;font-weight:500}
 details.box{padding:6px 14px}details.box[open]{padding-bottom:14px}
 details.box summary{min-height:44px;display:flex;align-items:center;cursor:pointer;list-style:none}
 details.box summary::-webkit-details-marker{display:none}
@@ -131,6 +132,7 @@ details.box summary::-webkit-details-marker{display:none}
     <button id="ask" class="primary" hidden>✨ Preguntar a la IA</button>
     <p id="answer" class="answer" aria-live="polite" hidden></p>
   </header>
+  <div class="banner" id="bkBanner" role="status" hidden><span id="bkTxt"></span><div class="actions"><button class="primary" id="bkNow">💾 Hacer copia</button><button id="bkLater">Luego</button></div></div>
   <nav class="crumbs" id="crumbs" aria-label="Estás en"></nav>
   <nav class="chips" id="chips" aria-label="Zonas"></nav>
   <nav class="chips" id="cats" aria-label="Categorías"></nav>
@@ -176,6 +178,7 @@ details.box summary::-webkit-details-marker{display:none}
     <button id="fill" type="button" hidden>✨ Que la IA lo rellene</button>
     <div class="stick actions">
       <button class="primary" id="save" type="button">Guardar</button>
+      <button id="saveMore" type="button">Guardar y añadir otro</button>
     </div>
   </div>
 </section>
@@ -185,6 +188,7 @@ details.box summary::-webkit-details-marker{display:none}
   <header class="top"><div class="bar"><button class="round back" aria-label="Volver">←</button><h2 class="marker" id="dNombre"></h2></div></header>
   <img class="hero" id="dFoto" alt="" hidden>
   <div class="pad">
+    <div class="banner" id="dPrest" style="margin:0" hidden><span id="dPrestTxt"></span><button id="devuelto">Ya me lo han devuelto</button></div>
     <div class="where"><span>📍</span><span id="dUbic"></span></div>
     <div class="sugs" id="dCats"></div>
     <div class="pinbox" id="dPinBox" hidden><img id="dSitio" alt="Foto del sitio con el punto exacto"><span class="pin" id="dPin"></span></div>
@@ -192,6 +196,7 @@ details.box summary::-webkit-details-marker{display:none}
     <p class="hint" id="dFecha"></p>
     <div class="actions">
       <button class="primary" id="moved">Lo he movido</button>
+      <button id="prestar">🤝 Lo he prestado</button>
       <button id="edit">Editar</button>
       <button class="danger" id="del">Borrar</button>
     </div>
