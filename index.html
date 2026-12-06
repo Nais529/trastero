@@ -89,6 +89,24 @@ textarea{resize:vertical;min-height:84px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(14px + var(--st));background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:20;max-width:90vw;font-weight:500}
 .busy{display:inline-block;width:16px;height:16px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-3px;margin-right:6px}
 @keyframes spin{to{transform:rotate(360deg)}}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;padding:14px 18px 0;font-weight:600}
+.crumbs button{min-height:36px;padding:0 6px;border:0;background:none;color:var(--tape);font-size:15px}
+.crumbs button[aria-current]{color:var(--ink)}
+.crumbs .sep{color:var(--muted)}
+.chip small{color:var(--muted);font-weight:400;margin-left:4px}
+.chip[aria-pressed=true] small{color:inherit}
+.onb{grid-column:1/-1;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:18px;display:grid;gap:12px}
+.onb h3{margin:0;font-size:26px}
+.sugs{display:flex;flex-wrap:wrap;gap:8px}
+.pickrow{display:flex;justify-content:space-between;align-items:center;text-align:start;font-weight:500;border-width:1.5px}
+.pickrow small{color:var(--muted);font-weight:400}
+.picklist{display:grid;gap:8px;max-height:45vh;overflow-y:auto}
+.lugarBtn{text-align:start;font-weight:500;border-width:1.5px;border-color:var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tree{display:grid;gap:6px}
+.node{display:flex;align-items:center;gap:2px;padding-left:calc(var(--d) * 22px)}
+.node .nname{flex:1;text-align:start;align-items:center;border-width:1.5px;border-color:var(--line);font-weight:500;display:flex;justify-content:space-between;gap:8px}
+.node .nname small{color:var(--muted);font-weight:400}
+.node[style*="--d:0"] .nname{font-weight:700;border-color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -97,7 +115,7 @@ textarea{resize:vertical;min-height:84px}
 <!-- INICIO -->
 <section id="home" class="view">
   <header class="top">
-    <div class="bar"><h1 class="marker">Trastero</h1><button class="round" id="goAjustes" aria-label="Ajustes">⚙️</button></div>
+    <div class="bar"><h1 class="marker">Trastero</h1><span><button class="round" id="goSitios" aria-label="Mis sitios">🗂️</button><button class="round" id="goAjustes" aria-label="Ajustes">⚙️</button></span></div>
     <p id="count">&nbsp;</p>
     <div class="search">
       <span aria-hidden="true">🔍</span>
@@ -107,7 +125,8 @@ textarea{resize:vertical;min-height:84px}
     <button id="ask" class="primary" hidden>✨ Preguntar a la IA</button>
     <p id="answer" class="answer" aria-live="polite" hidden></p>
   </header>
-  <nav class="chips" id="chips" aria-label="Lugares"></nav>
+  <nav class="crumbs" id="crumbs" aria-label="Estás en"></nav>
+  <nav class="chips" id="chips" aria-label="Zonas"></nav>
   <main class="grid" id="list"></main>
   <button class="fab primary" id="add">＋ Guardar algo</button>
 </section>
@@ -132,25 +151,24 @@ textarea{resize:vertical;min-height:84px}
     <input id="fotoCam" type="file" accept="image/*" capture="environment" hidden>
     <input id="fotoGal" type="file" accept="image/*" hidden>
     <div class="note">
-      <label class="f" for="nota">¿Qué es y dónde lo dejas?</label>
-      <textarea id="nota" placeholder="El compresor de las ruedas. En el garaje, estantería metálica, balda de abajo a la izquierda."></textarea>
+      <label class="f" for="nota">¿Qué es? Cuéntalo como quieras</label>
+      <textarea id="nota" placeholder="El compresor de las ruedas, el rojo pequeño."></textarea>
       <button class="round mic" data-target="nota" type="button" aria-label="Dictar">🎙️</button>
     </div>
     <button id="fill" type="button" hidden>✨ Que la IA lo rellene</button>
     <label class="f">Nombre<input class="t" id="nombre" autocomplete="off"></label>
-    <label class="f">Dónde está<input class="t" id="ubicacion" list="lugares" autocomplete="off" placeholder="Garaje > Estantería metálica > Balda de abajo"></label>
-    <datalist id="lugares"></datalist>
-    <label class="f">Descripción<textarea id="descripcion" rows="3"></textarea></label>
-    <label class="f">Otras palabras para encontrarlo<input class="t" id="etiquetas" autocomplete="off" placeholder="inflador, ruedas, bici"></label>
-    <div class="box">
+    <div class="f"><span>Dónde está</span><button class="lugarBtn" id="lugarBtn" type="button"></button></div>
+    <label class="f">Detalle <span class="hint">(opcional)</span><input class="t" id="detalle" autocomplete="off" placeholder="Balda de abajo, a la izquierda, detrás de la pintura"></label>
+    <div class="box" id="puntoBox">
       <h4>📍 Punto exacto <span class="hint">(opcional)</span></h4>
-      <p class="hint" id="sitioHint">Haz una foto del mueble o la estantería y toca justo donde está.</p>
-      <button id="reuse" type="button" hidden></button>
-      <button id="sitioBtn" type="button">📷 Foto del sitio</button>
+      <p class="hint" id="sitioHint"></p>
+      <button id="sitioBtn" type="button"></button>
       <input id="sitioIn" type="file" accept="image/*" capture="environment" hidden>
       <div class="pinbox" id="pinEdit" hidden><img id="sitioPrev" alt="Foto del sitio: toca para marcar"><span class="pin" id="pinE" hidden></span></div>
-      <button class="link" id="sitioQuitar" type="button" hidden>Quitar el punto exacto</button>
+      <button class="link" id="sitioQuitar" type="button" hidden>Quitar el punto</button>
     </div>
+    <label class="f">Descripción<textarea id="descripcion" rows="3"></textarea></label>
+    <label class="f">Otras palabras para encontrarlo<input class="t" id="etiquetas" autocomplete="off" placeholder="inflador, ruedas, bici"></label>
     <div class="stick actions">
       <button class="primary" id="save" type="button">Guardar</button>
     </div>
@@ -163,6 +181,7 @@ textarea{resize:vertical;min-height:84px}
   <img class="hero" id="dFoto" alt="" hidden>
   <div class="pad">
     <div class="where"><span>📍</span><span id="dUbic"></span></div>
+    <p class="hint" id="dDetalle"></p>
     <div class="pinbox" id="dPinBox" hidden><img id="dSitio" alt="Foto del sitio con el punto exacto"><span class="pin" id="dPin"></span></div>
     <p id="dDesc"></p>
     <p class="hint" id="dFecha"></p>
@@ -198,9 +217,32 @@ textarea{resize:vertical;min-height:84px}
       <div class="actions"><button id="export">Exportar copia</button><button id="import">Importar copia</button></div>
       <input id="importIn" type="file" accept=".json,application/json" hidden>
       <p class="hint" id="bkMsg" aria-live="polite"></p>
+      <p class="hint" id="uso"></p>
     </div>
   </div>
 </section>
+
+<!-- MIS SITIOS -->
+<section id="sitios" class="view" hidden>
+  <header class="top"><div class="bar"><button class="round back" aria-label="Volver">←</button><h2 class="marker">Mis sitios</h2></div></header>
+  <div class="pad">
+    <p class="hint">Tus sitios (casa, almacén…) y dentro, sus zonas: piso de arriba › despacho › estantería. Toca ＋ para añadir una zona dentro.</p>
+    <div class="tree" id="tree"></div>
+    <button class="primary" id="addTop">＋ Nuevo sitio</button>
+  </div>
+</section>
+
+<!-- ELEGIR SITIO -->
+<div class="sheetbg" id="picker" hidden>
+  <div class="sheet" role="dialog" aria-label="Elegir dónde está">
+    <h3 class="marker">¿Dónde está?</h3>
+    <nav class="crumbs" id="pCrumbs" style="padding:0"></nav>
+    <div class="picklist" id="pList"></div>
+    <button id="pNew">＋ Nueva zona aquí</button>
+    <button class="primary" id="pOk"></button>
+    <button class="ghost" id="pCancel">Cancelar</button>
+  </div>
+</div>
 
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="app.js"></script>
