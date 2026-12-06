@@ -486,4 +486,10 @@ $('#importIn').onchange = async e => {
   } catch { toast('No se puede acceder al almacenamiento del móvil.'); }
   render();
 })();
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // Si hay versión nueva publicada, se instala por detrás y la app se recarga sola una vez para usarla.
+  const habia = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && $('#form').hidden) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => { });
+  caches.keys().then(ks => { $('#ver').textContent = 'Versión ' + (ks.filter(k => /^v\d+$/.test(k)).pop() || '?'); }).catch(() => { });
+}
