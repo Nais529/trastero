@@ -300,7 +300,7 @@ $('#testKey').onclick = async () => {
 $('#export').onclick = async () => {
   const fotos = {};
   for (const id of refs()) { const b = await getFoto(id); if (b) fotos[id] = await b64(b); }
-  const file = new File([JSON.stringify({ app: 'dondeesta', v: 1, items, fotos })], `trasteo-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
+  const file = new File([JSON.stringify({ app: 'dondeesta', v: 1, items, fotos })], `trastero-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }); a.click();
   $('#bkMsg').textContent = `Copia con ${items.length} cosas descargada.`;
