@@ -58,13 +58,19 @@ async function addNode(nombre, padre) {
 async function migrar() {
   const viejas = [];
   for (const it of items) {
-    if (!('ubicacion' in it) && !('sitio' in it)) continue;
-    let padre = null;
-    for (const nombre of String(it.ubicacion || '').split('>').map(s => s.trim()).filter(Boolean)) padre = (await addNode(nombre, padre)).id;
-    it.lugar = padre; it.detalle = it.detalle || '';
-    const n = node(padre);
-    if (it.sitio?.foto && n) { if (!n.foto) { n.foto = it.sitio.foto; await put('sitios', n); } if (n.foto === it.sitio.foto && it.sitio.x != null) it.punto = { x: it.sitio.x, y: it.sitio.y }; viejas.push(it.sitio.foto); }
-    delete it.ubicacion; delete it.sitio;
+    const v1 = 'ubicacion' in it || 'sitio' in it, v2 = 'detalle' in it || 'nota' in it;
+    if (!v1 && !v2) continue;
+    if (v1) {
+      let padre = null;
+      for (const nombre of String(it.ubicacion || '').split('>').map(s => s.trim()).filter(Boolean)) padre = (await addNode(nombre, padre)).id;
+      it.lugar = padre;
+      const n = node(padre);
+      if (it.sitio?.foto && n) { if (!n.foto) { n.foto = it.sitio.foto; await put('sitios', n); } if (n.foto === it.sitio.foto && it.sitio.x != null) it.punto = { x: it.sitio.x, y: it.sitio.y }; viejas.push(it.sitio.foto); }
+      delete it.ubicacion; delete it.sitio;
+    }
+    // Formulario simplificado: el detalle y la nota pasan a la descripción.
+    it.descripcion = [it.descripcion, it.detalle].map(s => String(s || '').trim()).filter(Boolean).join('. ') || String(it.nota || '').trim();
+    delete it.detalle; delete it.nota;
     await put('items', it);
   }
   await gcFotos(viejas);
@@ -80,7 +86,7 @@ async function addCat(nombre) {
 }
 
 /* ---------- Búsqueda ---------- */
-const hay = it => norm([it.nombre, pathOf(it.lugar), catNames(it).join(' '), it.detalle, it.descripcion, (it.etiquetas || []).join(' '), it.nota].join(' '));
+const hay = it => norm([it.nombre, pathOf(it.lugar), catNames(it).join(' '), it.descripcion, (it.etiquetas || []).join(' ')].join(' '));
 const matches = (it, q) => norm(q).split(/\s+/).filter(Boolean).every(w => hay(it).includes(w));
 
 /* ---------- Ajustes ---------- */
@@ -116,8 +122,8 @@ function iaError(e) {
   return 'No se ha podido usar la IA. Prueba otra vez.';
 }
 const str = { type: 'string' };
-const FILL = { type: 'object', additionalProperties: false, required: ['nombre', 'lugarId', 'detalle', 'descripcion', 'etiquetas', 'categoriaIds'],
-  properties: { nombre: str, lugarId: str, detalle: str, descripcion: str, etiquetas: { type: 'array', items: str }, categoriaIds: { type: 'array', items: str } } };
+const FILL = { type: 'object', additionalProperties: false, required: ['nombre', 'lugarId', 'descripcion', 'etiquetas', 'categoriaIds'],
+  properties: { nombre: str, lugarId: str, descripcion: str, etiquetas: { type: 'array', items: str }, categoriaIds: { type: 'array', items: str } } };
 const FIND = { type: 'object', additionalProperties: false, required: ['ids', 'respuesta'],
   properties: { ids: { type: 'array', items: str }, respuesta: str } };
 const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
@@ -211,7 +217,7 @@ $('#ask').onclick = async () => {
   const q = $('#q').value.trim(); if (!q) return;
   if (!items.length) { toast('Todavía no has guardado nada.'); return; }
   // shortcut: manda todo el inventario en cada búsqueda; bien hasta ~2.000 objetos, después prefiltrar en local antes de preguntar.
-  const lines = items.map(i => [i.id, i.nombre, pathOf(i.lugar), i.detalle, i.descripcion, (i.etiquetas || []).join(', '), i.nota].map(x => String(x ?? '').replace(/[|\n]/g, ' ')).join(' | ')).join('\n');
+  const lines = items.map(i => [i.id, i.nombre, pathOf(i.lugar), catNames(i).join(', '), i.descripcion, (i.etiquetas || []).join(', ')].map(x => String(x ?? '').replace(/[|\n]/g, ' ')).join(' | ')).join('\n');
   busy($('#ask'), true, 'Buscando…');
   try {
     const r = await ia([{ type: 'text', text: `Eres el buscador de un inventario de casa. Una línea por objeto: id | nombre | dónde está | detalle | descripción | palabras clave | nota original.\n\n${lines}\n\nLa persona busca: "${q}"\nPuede describirlo con otras palabras, por su uso, de forma vaga o con faltas. Devuelve en "ids" los ids que encajan (el más probable primero, máximo 8) y en "respuesta" una frase corta en español diciendo dónde está. Si nada encaja, "ids" vacío y dilo en "respuesta".` }], FIND);
@@ -230,16 +236,16 @@ $('#chooser').onclick = e => {
   if (!how) return;
   openForm(null);
   if (how === 'foto') $('#fotoCam').click();
-  else if (how === 'voz') dictar($('#nota'));
-  else $('#nota').focus();
+  else if (how === 'voz') dictar($('#descripcion'));
+  else $('#nombre').focus();
 };
 
 function openForm(it) {
   const lugar = it ? it.lugar : (here || (node(cfg.last) ? cfg.last : null));
   draft = { item: it, fotoBlob: null, lugar, punto: it?.punto || null, nodoBlob: null, nodoUrl: '', cats: it ? [...(it.categorias || [])] : catSel ? [catSel] : [] };
   drawCats();
-  for (const k of ['nombre', 'detalle', 'descripcion', 'nota']) $('#' + k).value = it?.[k] || '';
-  $('#etiquetas').value = (it?.etiquetas || []).join(', ');
+  for (const k of ['nombre', 'descripcion']) $('#' + k).value = it?.[k] || '';
+  $('#puntoBox').open = !!it?.punto;
   $('#formTitle').textContent = it ? 'Editar' : 'Guardar algo';
   setPrev(it?.foto ? urls.get(it.foto) : '');
   drawLugar();
@@ -317,21 +323,20 @@ $('#pCancel').onclick = () => $('#picker').hidden = true;
 $('#picker').onclick = e => { if (e.target.id === 'picker') $('#picker').hidden = true; };
 
 async function fill() {
-  const nota = $('#nota').value.trim(), img = draft.fotoBlob || (draft.item?.foto && await getFoto(draft.item.foto));
+  const nota = $('#descripcion').value.trim(), img = draft.fotoBlob || (draft.item?.foto && await getFoto(draft.item.foto));
   if (!nota && !img) { toast('Haz una foto o di qué es primero.'); return false; }
   const content = [];
   if (img) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await b64(img) } });
   const sitios = nodes.slice(0, 400).map(n => `${n.id}: ${pathOf(n.id)}`).join('\n');
   const categorias = cats.map(c => `${c.id}: ${c.nombre}`).join('\n');
-  content.push({ type: 'text', text: `Ayudas a llevar un inventario de casa: la persona apunta dónde guarda cada cosa para encontrarla meses después.\n${img ? 'La foto es del objeto que guarda (si salen varias cosas, la principal).\n' : ''}Lo que ha dicho o escrito (puede venir de un dictado, con errores): """${nota || '(nada)'}"""\nSitio elegido ahora: ${pathOf(draft.lugar) || '(ninguno)'}\nSus sitios (id: ruta):\n${sitios || '(ninguno)'}\n\nRellena:\n- nombre: corto, como lo llamaría alguien en casa (p. ej. "Compresor de aire").\n- lugarId: el id del sitio más concreto que encaje con lo que dice; si no dice dónde, el id del sitio elegido ahora o "".\n- detalle: lo que diga de la posición que no sea un sitio de la lista (p. ej. "balda de abajo, a la izquierda"), o "".\n- descripcion: 1 o 2 frases: qué es, para qué sirve y cómo es (color, marca, tamaño).\n- etiquetas: de 5 a 10 palabras en español con sinónimos y formas en que alguien lo buscaría.\n- categoriaIds: los ids de sus categorías que encajen claramente (puede ser ninguna). Sus categorías (id: nombre):\n${categorias || '(ninguna)'}` });
+  content.push({ type: 'text', text: `Ayudas a llevar un inventario de casa: la persona apunta dónde guarda cada cosa para encontrarla meses después.\n${img ? 'La foto es del objeto que guarda (si salen varias cosas, la principal).\n' : ''}Lo que ha dicho o escrito (puede venir de un dictado, con errores): """${nota || '(nada)'}"""\nSitio elegido ahora: ${pathOf(draft.lugar) || '(ninguno)'}\nSus sitios (id: ruta):\n${sitios || '(ninguno)'}\n\nRellena:\n- nombre: corto, como lo llamaría alguien en casa (p. ej. "Compresor de aire").\n- lugarId: el id del sitio más concreto que encaje con lo que dice; si no dice dónde, el id del sitio elegido ahora o "".\n- descripcion: 1 o 2 frases: qué es, cómo es (color, marca, tamaño) y cualquier detalle de dónde está que diga (p. ej. "balda de abajo, a la izquierda").\n- etiquetas: de 5 a 10 palabras en español con sinónimos y formas en que alguien lo buscaría.\n- categoriaIds: los ids de sus categorías que encajen claramente (puede ser ninguna). Sus categorías (id: nombre):\n${categorias || '(ninguna)'}` });
   const btn = $('#fill'); busy(btn, true, 'La IA lo está mirando…');
   try {
     const r = await ia(content, FILL);
     if (r.nombre) $('#nombre').value = r.nombre;
     if (r.lugarId && node(r.lugarId)) setLugar(r.lugarId);
-    if (r.detalle) $('#detalle').value = r.detalle;
-    if (r.descripcion) $('#descripcion').value = r.descripcion;
-    if (r.etiquetas?.length) $('#etiquetas').value = r.etiquetas.join(', ');
+    if (r.descripcion && !nota) $('#descripcion').value = r.descripcion; // lo que escribió la persona manda
+    if (r.etiquetas?.length) draft.etiquetas = r.etiquetas; // no se ven, pero ayudan a buscar
     for (const id of r.categoriaIds || []) if (cats.some(c => c.id === id) && !draft.cats.includes(id)) draft.cats.push(id);
     drawCats();
     return true;
@@ -344,26 +349,25 @@ $('#save').onclick = async () => {
   stopMic();
   const btn = $('#save');
   // Un solo toque: si no hay nombre y hay IA, primero que lo rellene.
-  if (!$('#nombre').value.trim() && cfg.key && ($('#nota').value.trim() || draft.fotoBlob)) { busy(btn, true, 'La IA lo está mirando…'); await fill(); busy(btn, false); }
+  if (!$('#nombre').value.trim() && cfg.key && ($('#descripcion').value.trim() || draft.fotoBlob)) { busy(btn, true, 'La IA lo está mirando…'); await fill(); busy(btn, false); }
   const nombre = $('#nombre').value.trim();
   if (!nombre) { toast('Ponle al menos un nombre.'); $('#nombre').focus(); return; }
-  if (!draft.lugar) { toast('Elige dónde está.'); openPicker(); return; }
   busy(btn, true, 'Guardando…');
   try {
     const old = draft.item, it = old ? { ...old } : { id: uid(), creado: Date.now() }, viejas = [old?.foto];
-    Object.assign(it, { nombre, lugar: draft.lugar, detalle: $('#detalle').value.trim(), descripcion: $('#descripcion').value.trim(), nota: $('#nota').value.trim(),
-      etiquetas: $('#etiquetas').value.split(',').map(s => s.trim()).filter(Boolean), categorias: draft.cats.filter(id => cats.some(c => c.id === id)), actualizado: Date.now() });
+    Object.assign(it, { nombre, lugar: draft.lugar || null, descripcion: $('#descripcion').value.trim(),
+      etiquetas: draft.etiquetas || it.etiquetas || [], categorias: draft.cats.filter(id => cats.some(c => c.id === id)), actualizado: Date.now() });
     if (draft.fotoBlob) { it.foto = uid(); await putFoto(it.foto, draft.fotoBlob); await loadUrl(it.foto); }
     const n = node(draft.lugar);
-    if (draft.nodoBlob) {
+    if (draft.nodoBlob && n) {
       // shortcut: al cambiar la foto de una zona, los puntos de otras cosas de esa zona se quedan donde estaban; volver a marcarlos si hace falta.
       viejas.push(n.foto); n.foto = uid(); await putFoto(n.foto, draft.nodoBlob); await loadUrl(n.foto); await put('sitios', n);
     }
-    it.punto = n.foto ? draft.punto : null;
+    it.punto = n?.foto ? draft.punto : null;
     await put('items', it);
     items = items.filter(i => i.id !== it.id).concat(it);
     await gcFotos(viejas);
-    cfg.last = draft.lugar;
+    if (draft.lugar) cfg.last = draft.lugar;
     navigator.storage?.persist?.();
     toast('Guardado ✔');
     current = it.id; history.back();
@@ -377,7 +381,6 @@ function fillDetail(id) {
   current = id;
   $('#dNombre').textContent = it.nombre;
   $('#dUbic').textContent = pathOf(it.lugar) || 'Sin sitio';
-  $('#dDetalle').textContent = it.detalle || ''; $('#dDetalle').hidden = !it.detalle;
   $('#dCats').innerHTML = catNames(it).map(n => `<span class="tag">🏷️ ${esc(n)}</span>`).join(''); $('#dCats').hidden = !catNames(it).length;
   $('#dDesc').textContent = it.descripcion || '';
   const f = it.foto && urls.get(it.foto); $('#dFoto').hidden = !f; if (f) $('#dFoto').src = f;
@@ -389,7 +392,7 @@ function fillDetail(id) {
 }
 function openDetail(id) { if (fillDetail(id)) go('detail'); }
 $('#edit').onclick = () => openForm(items.find(i => i.id === current));
-$('#moved').onclick = () => { openForm(items.find(i => i.id === current)); $('#detalle').value = ''; openPicker(); };
+$('#moved').onclick = () => { openForm(items.find(i => i.id === current)); openPicker(); };
 $('#del').onclick = async () => {
   const b = $('#del');
   if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '¿Seguro? Toca otra vez'; return; }

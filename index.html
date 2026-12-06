@@ -69,7 +69,7 @@ button:disabled{opacity:.55}
 .photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .photo .ph{display:grid;gap:4px;font-size:16px}.photo .ph b{font-size:40px}
 .link{background:none;border:0;min-height:40px;padding:0;color:var(--tape);font-weight:600;text-decoration:underline;justify-self:start}
-label.f{display:grid;gap:5px;font-size:14px;font-weight:600}
+label.f,div.f{display:grid;gap:5px;font-size:14px;font-weight:600}
 input.t,textarea,select{font:inherit;font-size:17px;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);width:100%}
 textarea{resize:vertical;min-height:84px}
 .note{position:relative}.note textarea{padding-right:54px}.note .round{position:absolute;right:2px;bottom:6px;color:var(--ink)}
@@ -93,6 +93,9 @@ textarea{resize:vertical;min-height:84px}
 .crumbs button{min-height:36px;padding:0 6px;border:0;background:none;color:var(--tape);font-size:15px}
 .crumbs button[aria-current]{color:var(--ink)}
 .crumbs .sep{color:var(--muted)}
+details.box{padding:6px 14px}details.box[open]{padding-bottom:14px}
+details.box summary{min-height:44px;display:flex;align-items:center;cursor:pointer;list-style:none}
+details.box summary::-webkit-details-marker{display:none}
 #cats{padding-top:8px}
 #cats .chip{border-style:dashed}#cats .chip[aria-pressed=true]{border-style:solid}
 .tag{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:999px;background:var(--line);font-size:14px;font-weight:500}
@@ -154,26 +157,23 @@ textarea{resize:vertical;min-height:84px}
     <button class="link" id="galeria" type="button">o elegir de la galería</button>
     <input id="fotoCam" type="file" accept="image/*" capture="environment" hidden>
     <input id="fotoGal" type="file" accept="image/*" hidden>
-    <div class="note">
-      <label class="f" for="nota">¿Qué es? Cuéntalo como quieras</label>
-      <textarea id="nota" placeholder="El compresor de las ruedas, el rojo pequeño."></textarea>
-      <button class="round mic" data-target="nota" type="button" aria-label="Dictar">🎙️</button>
-    </div>
-    <button id="fill" type="button" hidden>✨ Que la IA lo rellene</button>
-    <label class="f">Nombre<input class="t" id="nombre" autocomplete="off"></label>
+    <label class="f">Nombre<input class="t" id="nombre" autocomplete="off" placeholder="Compresor de aire"></label>
     <div class="f"><span>Dónde está</span><button class="lugarBtn" id="lugarBtn" type="button"></button></div>
-    <label class="f">Detalle <span class="hint">(opcional)</span><input class="t" id="detalle" autocomplete="off" placeholder="Balda de abajo, a la izquierda, detrás de la pintura"></label>
-    <div class="f"><span>Categorías <span class="hint">(opcional)</span></span><div class="sugs" id="fCats"></div></div>
-    <div class="box" id="puntoBox">
-      <h4>📍 Punto exacto <span class="hint">(opcional)</span></h4>
+    <details class="box" id="puntoBox">
+      <summary class="link">📍 Marcar el punto exacto</summary>
       <p class="hint" id="sitioHint"></p>
       <button id="sitioBtn" type="button"></button>
       <input id="sitioIn" type="file" accept="image/*" capture="environment" hidden>
       <div class="pinbox" id="pinEdit" hidden><img id="sitioPrev" alt="Foto del sitio: toca para marcar"><span class="pin" id="pinE" hidden></span></div>
       <button class="link" id="sitioQuitar" type="button" hidden>Quitar el punto</button>
+    </details>
+    <div class="f"><span>Categorías</span><div class="sugs" id="fCats"></div></div>
+    <div class="note">
+      <label class="f" for="descripcion">Descripción</label>
+      <textarea id="descripcion" placeholder="Rojo, pequeño. Balda de abajo, detrás de la pintura."></textarea>
+      <button class="round mic" data-target="descripcion" type="button" aria-label="Dictar">🎙️</button>
     </div>
-    <label class="f">Descripción<textarea id="descripcion" rows="3"></textarea></label>
-    <label class="f">Otras palabras para encontrarlo<input class="t" id="etiquetas" autocomplete="off" placeholder="inflador, ruedas, bici"></label>
+    <button id="fill" type="button" hidden>✨ Que la IA lo rellene</button>
     <div class="stick actions">
       <button class="primary" id="save" type="button">Guardar</button>
     </div>
@@ -186,7 +186,6 @@ textarea{resize:vertical;min-height:84px}
   <img class="hero" id="dFoto" alt="" hidden>
   <div class="pad">
     <div class="where"><span>📍</span><span id="dUbic"></span></div>
-    <p class="hint" id="dDetalle"></p>
     <div class="sugs" id="dCats"></div>
     <div class="pinbox" id="dPinBox" hidden><img id="dSitio" alt="Foto del sitio con el punto exacto"><span class="pin" id="dPin"></span></div>
     <p id="dDesc"></p>
