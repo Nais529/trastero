@@ -93,6 +93,9 @@ textarea{resize:vertical;min-height:84px}
 .crumbs button{min-height:36px;padding:0 6px;border:0;background:none;color:var(--tape);font-size:15px}
 .crumbs button[aria-current]{color:var(--ink)}
 .crumbs .sep{color:var(--muted)}
+#cats{padding-top:8px}
+#cats .chip{border-style:dashed}#cats .chip[aria-pressed=true]{border-style:solid}
+.tag{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:999px;background:var(--line);font-size:14px;font-weight:500}
 .chip small{color:var(--muted);font-weight:400;margin-left:4px}
 .chip[aria-pressed=true] small{color:inherit}
 .onb{grid-column:1/-1;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:18px;display:grid;gap:12px}
@@ -127,6 +130,7 @@ textarea{resize:vertical;min-height:84px}
   </header>
   <nav class="crumbs" id="crumbs" aria-label="Estás en"></nav>
   <nav class="chips" id="chips" aria-label="Zonas"></nav>
+  <nav class="chips" id="cats" aria-label="Categorías"></nav>
   <main class="grid" id="list"></main>
   <button class="fab primary" id="add">＋ Guardar algo</button>
 </section>
@@ -159,6 +163,7 @@ textarea{resize:vertical;min-height:84px}
     <label class="f">Nombre<input class="t" id="nombre" autocomplete="off"></label>
     <div class="f"><span>Dónde está</span><button class="lugarBtn" id="lugarBtn" type="button"></button></div>
     <label class="f">Detalle <span class="hint">(opcional)</span><input class="t" id="detalle" autocomplete="off" placeholder="Balda de abajo, a la izquierda, detrás de la pintura"></label>
+    <div class="f"><span>Categorías <span class="hint">(opcional)</span></span><div class="sugs" id="fCats"></div></div>
     <div class="box" id="puntoBox">
       <h4>📍 Punto exacto <span class="hint">(opcional)</span></h4>
       <p class="hint" id="sitioHint"></p>
@@ -182,6 +187,7 @@ textarea{resize:vertical;min-height:84px}
   <div class="pad">
     <div class="where"><span>📍</span><span id="dUbic"></span></div>
     <p class="hint" id="dDetalle"></p>
+    <div class="sugs" id="dCats"></div>
     <div class="pinbox" id="dPinBox" hidden><img id="dSitio" alt="Foto del sitio con el punto exacto"><span class="pin" id="dPin"></span></div>
     <p id="dDesc"></p>
     <p class="hint" id="dFecha"></p>
@@ -229,6 +235,10 @@ textarea{resize:vertical;min-height:84px}
     <p class="hint">Tus sitios (casa, almacén…) y dentro, sus zonas: piso de arriba › despacho › estantería. Toca ＋ para añadir una zona dentro.</p>
     <div class="tree" id="tree"></div>
     <button class="primary" id="addTop">＋ Nuevo sitio</button>
+    <h3 class="marker" style="margin:18px 0 0;font-size:26px">🏷️ Categorías</h3>
+    <p class="hint">Para agrupar cosas aunque estén en sitios distintos: herramientas, juguetes, cables…</p>
+    <div class="tree" id="catList"></div>
+    <button id="addCat">＋ Nueva categoría</button>
   </div>
 </section>
 

@@ -7,10 +7,10 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 /* ---------- Almacenamiento local (IndexedDB): cosas, sitios y fotos ---------- */
 const dbp = new Promise((res, rej) => {
-  const r = indexedDB.open('dondeesta', 2);
+  const r = indexedDB.open('dondeesta', 3);
   r.onupgradeneeded = () => {
     const d = r.result;
-    for (const [n, o] of [['items', { keyPath: 'id' }], ['fotos'], ['sitios', { keyPath: 'id' }]]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, o);
+    for (const [n, o] of [['items', { keyPath: 'id' }], ['fotos'], ['sitios', { keyPath: 'id' }], ['categorias', { keyPath: 'id' }]]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, o);
   };
   r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
 });
@@ -28,7 +28,7 @@ const putFoto = (id, b) => tx('fotos', 'readwrite', s => s.put(b, id));
 const getFoto = id => tx('fotos', 'readonly', s => s.get(id));
 const allFotoIds = () => tx('fotos', 'readonly', s => s.getAllKeys());
 
-let items = [], nodes = [];
+let items = [], nodes = [], cats = [];
 const urls = new Map();
 async function loadUrl(id) {
   if (id && !urls.has(id)) { const b = await getFoto(id); urls.set(id, b ? URL.createObjectURL(b) : ''); }
@@ -70,8 +70,17 @@ async function migrar() {
   await gcFotos(viejas);
 }
 
+/* ---------- Categorías: herramientas, juguetes… (una cosa puede tener varias) ---------- */
+const catsSorted = () => cats.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+const catNames = it => (it.categorias || []).map(id => cats.find(c => c.id === id)?.nombre).filter(Boolean);
+async function addCat(nombre) {
+  nombre = String(nombre || '').trim(); if (!nombre) return null;
+  const dup = cats.find(c => norm(c.nombre) === norm(nombre)); if (dup) return dup;
+  const c = { id: uid(), nombre }; await put('categorias', c); cats.push(c); return c;
+}
+
 /* ---------- Búsqueda ---------- */
-const hay = it => norm([it.nombre, pathOf(it.lugar), it.detalle, it.descripcion, (it.etiquetas || []).join(' '), it.nota].join(' '));
+const hay = it => norm([it.nombre, pathOf(it.lugar), catNames(it).join(' '), it.detalle, it.descripcion, (it.etiquetas || []).join(' '), it.nota].join(' '));
 const matches = (it, q) => norm(q).split(/\s+/).filter(Boolean).every(w => hay(it).includes(w));
 
 /* ---------- Ajustes ---------- */
@@ -107,14 +116,14 @@ function iaError(e) {
   return 'No se ha podido usar la IA. Prueba otra vez.';
 }
 const str = { type: 'string' };
-const FILL = { type: 'object', additionalProperties: false, required: ['nombre', 'lugarId', 'detalle', 'descripcion', 'etiquetas'],
-  properties: { nombre: str, lugarId: str, detalle: str, descripcion: str, etiquetas: { type: 'array', items: str } } };
+const FILL = { type: 'object', additionalProperties: false, required: ['nombre', 'lugarId', 'detalle', 'descripcion', 'etiquetas', 'categoriaIds'],
+  properties: { nombre: str, lugarId: str, detalle: str, descripcion: str, etiquetas: { type: 'array', items: str }, categoriaIds: { type: 'array', items: str } } };
 const FIND = { type: 'object', additionalProperties: false, required: ['ids', 'respuesta'],
   properties: { ids: { type: 'array', items: str }, respuesta: str } };
 const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
 
 /* ---------- Utilidades de UI ---------- */
-let here = null, aiIds = null, current = null, draft = null, toastT;
+let here = null, catSel = null, aiIds = null, current = null, draft = null, toastT;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 3500); }
 function busy(btn, on, label) { btn.disabled = on; if (on) { btn.dataset.l = btn.innerHTML; btn.innerHTML = `<span class="busy"></span>${label}`; } else if (btn.dataset.l) btn.innerHTML = btn.dataset.l; }
 const VIEWS = ['home', 'form', 'detail', 'ajustes', 'sitios'];
@@ -162,12 +171,17 @@ $$('.mic').forEach(m => { m.hidden = false; m.onclick = () => dictar($('#' + m.d
 const SUGS = ['🏠 Casa', '📦 Almacén', '🚗 Garaje', '🏢 Oficina', '🧳 Trastero', '🏖️ Segunda residencia'];
 function render() {
   if (here && !node(here)) here = null;
+  if (catSel && !cats.some(c => c.id === catSel)) catSel = null;
   const q = $('#q').value.trim();
+  const enSitio = items.filter(i => under(i.lugar, here)), conCat = c => enSitio.filter(i => (i.categorias || []).includes(c)).length;
   let list;
   if (aiIds) list = aiIds.map(id => items.find(i => i.id === id)).filter(Boolean);
-  else list = items.filter(i => under(i.lugar, here) && (!q || matches(i, q))).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
-  const n = here ? countIn(here) : items.length;
-  $('#count').textContent = `${n === 1 ? '1 cosa' : n + ' cosas'}${here ? ' en ' + node(here).nombre : ' guardadas'}`;
+  else list = enSitio.filter(i => (!catSel || (i.categorias || []).includes(catSel)) && (!q || matches(i, q))).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+  const n = catSel ? conCat(catSel) : enSitio.length, cn = cats.find(c => c.id === catSel)?.nombre;
+  $('#count').textContent = `${n === 1 ? '1 cosa' : n + ' cosas'}${cn ? ' de ' + cn : ''}${here ? ' en ' + node(here).nombre : cn ? '' : ' guardadas'}`;
+  const cs = catsSorted().filter(c => c.id === catSel || conCat(c.id));
+  $('#cats').innerHTML = cs.map(c => `<button class="chip" data-c="${esc(c.id)}" aria-pressed="${c.id === catSel}">🏷️ ${esc(c.nombre)}<small>${conCat(c.id)}</small></button>`).join('');
+  $('#cats').hidden = !cs.length;
   $('#ask').hidden = !q || !cfg.key;
   $('#crumbs').innerHTML = nodes.length ? crumbsHtml(here) : '';
   const ks = kids(here);
@@ -189,6 +203,7 @@ $('#list').onclick = async e => {
 };
 const goNode = e => { const b = e.target.closest('[data-n]'); if (!b) return; here = b.dataset.n || null; aiIds = null; $('#answer').hidden = true; render(); };
 $('#crumbs').onclick = goNode; $('#chips').onclick = goNode;
+$('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; catSel = catSel === b.dataset.c ? null : b.dataset.c; aiIds = null; $('#answer').hidden = true; render(); };
 $('#q').oninput = () => { aiIds = null; $('#answer').hidden = true; render(); };
 $('#q').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); if (cfg.key && !items.some(i => matches(i, e.target.value))) $('#ask').click(); } };
 
@@ -221,7 +236,8 @@ $('#chooser').onclick = e => {
 
 function openForm(it) {
   const lugar = it ? it.lugar : (here || (node(cfg.last) ? cfg.last : null));
-  draft = { item: it, fotoBlob: null, lugar, punto: it?.punto || null, nodoBlob: null, nodoUrl: '' };
+  draft = { item: it, fotoBlob: null, lugar, punto: it?.punto || null, nodoBlob: null, nodoUrl: '', cats: it ? [...(it.categorias || [])] : catSel ? [catSel] : [] };
+  drawCats();
   for (const k of ['nombre', 'detalle', 'descripcion', 'nota']) $('#' + k).value = it?.[k] || '';
   $('#etiquetas').value = (it?.etiquetas || []).join(', ');
   $('#formTitle').textContent = it ? 'Editar' : 'Guardar algo';
@@ -239,6 +255,18 @@ async function onFoto(e) {
   catch { toast('No se ha podido leer esa foto. Prueba con otra.'); }
 }
 $('#fotoCam').onchange = onFoto; $('#fotoGal').onchange = onFoto;
+
+function drawCats() {
+  $('#fCats').innerHTML = catsSorted().map(c => `<button class="chip" type="button" data-c="${esc(c.id)}" aria-pressed="${draft.cats.includes(c.id)}">${esc(c.nombre)}</button>`).join('')
+    + '<button class="chip" type="button" data-c="">＋ Nueva</button>';
+}
+$('#fCats').onclick = async e => {
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  let id = b.dataset.c;
+  if (!id) { const c = await addCat(prompt('Nueva categoría (herramientas, juguetes…)')); if (!c) return; id = c.id; if (draft.cats.includes(id)) return drawCats(); }
+  draft.cats = draft.cats.includes(id) ? draft.cats.filter(x => x !== id) : [...draft.cats, id];
+  drawCats();
+};
 
 function setLugar(id) {
   if (id !== draft.lugar) { draft.punto = id === draft.item?.lugar ? draft.item.punto || null : null; draft.nodoBlob = null; }
@@ -294,7 +322,8 @@ async function fill() {
   const content = [];
   if (img) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await b64(img) } });
   const sitios = nodes.slice(0, 400).map(n => `${n.id}: ${pathOf(n.id)}`).join('\n');
-  content.push({ type: 'text', text: `Ayudas a llevar un inventario de casa: la persona apunta dónde guarda cada cosa para encontrarla meses después.\n${img ? 'La foto es del objeto que guarda (si salen varias cosas, la principal).\n' : ''}Lo que ha dicho o escrito (puede venir de un dictado, con errores): """${nota || '(nada)'}"""\nSitio elegido ahora: ${pathOf(draft.lugar) || '(ninguno)'}\nSus sitios (id: ruta):\n${sitios || '(ninguno)'}\n\nRellena:\n- nombre: corto, como lo llamaría alguien en casa (p. ej. "Compresor de aire").\n- lugarId: el id del sitio más concreto que encaje con lo que dice; si no dice dónde, el id del sitio elegido ahora o "".\n- detalle: lo que diga de la posición que no sea un sitio de la lista (p. ej. "balda de abajo, a la izquierda"), o "".\n- descripcion: 1 o 2 frases: qué es, para qué sirve y cómo es (color, marca, tamaño).\n- etiquetas: de 5 a 10 palabras en español con sinónimos y formas en que alguien lo buscaría.` });
+  const categorias = cats.map(c => `${c.id}: ${c.nombre}`).join('\n');
+  content.push({ type: 'text', text: `Ayudas a llevar un inventario de casa: la persona apunta dónde guarda cada cosa para encontrarla meses después.\n${img ? 'La foto es del objeto que guarda (si salen varias cosas, la principal).\n' : ''}Lo que ha dicho o escrito (puede venir de un dictado, con errores): """${nota || '(nada)'}"""\nSitio elegido ahora: ${pathOf(draft.lugar) || '(ninguno)'}\nSus sitios (id: ruta):\n${sitios || '(ninguno)'}\n\nRellena:\n- nombre: corto, como lo llamaría alguien en casa (p. ej. "Compresor de aire").\n- lugarId: el id del sitio más concreto que encaje con lo que dice; si no dice dónde, el id del sitio elegido ahora o "".\n- detalle: lo que diga de la posición que no sea un sitio de la lista (p. ej. "balda de abajo, a la izquierda"), o "".\n- descripcion: 1 o 2 frases: qué es, para qué sirve y cómo es (color, marca, tamaño).\n- etiquetas: de 5 a 10 palabras en español con sinónimos y formas en que alguien lo buscaría.\n- categoriaIds: los ids de sus categorías que encajen claramente (puede ser ninguna). Sus categorías (id: nombre):\n${categorias || '(ninguna)'}` });
   const btn = $('#fill'); busy(btn, true, 'La IA lo está mirando…');
   try {
     const r = await ia(content, FILL);
@@ -303,6 +332,8 @@ async function fill() {
     if (r.detalle) $('#detalle').value = r.detalle;
     if (r.descripcion) $('#descripcion').value = r.descripcion;
     if (r.etiquetas?.length) $('#etiquetas').value = r.etiquetas.join(', ');
+    for (const id of r.categoriaIds || []) if (cats.some(c => c.id === id) && !draft.cats.includes(id)) draft.cats.push(id);
+    drawCats();
     return true;
   } catch (e) { toast(iaError(e) + ' Puedes rellenarlo a mano.'); return false; }
   finally { busy(btn, false); }
@@ -321,7 +352,7 @@ $('#save').onclick = async () => {
   try {
     const old = draft.item, it = old ? { ...old } : { id: uid(), creado: Date.now() }, viejas = [old?.foto];
     Object.assign(it, { nombre, lugar: draft.lugar, detalle: $('#detalle').value.trim(), descripcion: $('#descripcion').value.trim(), nota: $('#nota').value.trim(),
-      etiquetas: $('#etiquetas').value.split(',').map(s => s.trim()).filter(Boolean), actualizado: Date.now() });
+      etiquetas: $('#etiquetas').value.split(',').map(s => s.trim()).filter(Boolean), categorias: draft.cats.filter(id => cats.some(c => c.id === id)), actualizado: Date.now() });
     if (draft.fotoBlob) { it.foto = uid(); await putFoto(it.foto, draft.fotoBlob); await loadUrl(it.foto); }
     const n = node(draft.lugar);
     if (draft.nodoBlob) {
@@ -347,6 +378,7 @@ function fillDetail(id) {
   $('#dNombre').textContent = it.nombre;
   $('#dUbic').textContent = pathOf(it.lugar) || 'Sin sitio';
   $('#dDetalle').textContent = it.detalle || ''; $('#dDetalle').hidden = !it.detalle;
+  $('#dCats').innerHTML = catNames(it).map(n => `<span class="tag">🏷️ ${esc(n)}</span>`).join(''); $('#dCats').hidden = !catNames(it).length;
   $('#dDesc').textContent = it.descripcion || '';
   const f = it.foto && urls.get(it.foto); $('#dFoto').hidden = !f; if (f) $('#dFoto').src = f;
   const s = urls.get(node(it.lugar)?.foto) || ''; $('#dPinBox').hidden = !s;
@@ -370,7 +402,21 @@ $('#del').onclick = async () => {
 function renderTree() {
   const row = (n, d) => `<div class="node" style="--d:${d}"><button class="nname" data-act="ver" data-id="${esc(n.id)}"><span>${n.foto ? '📷 ' : ''}${esc(n.nombre)}</span><small>${countIn(n.id)}</small></button><button class="round" data-act="add" data-id="${esc(n.id)}" aria-label="Añadir zona dentro de ${esc(n.nombre)}">＋</button><button class="round" data-act="ren" data-id="${esc(n.id)}" aria-label="Renombrar ${esc(n.nombre)}">✏️</button><button class="round" data-act="del" data-id="${esc(n.id)}" aria-label="Borrar ${esc(n.nombre)}">🗑️</button></div>` + kids(n.id).map(k => row(k, d + 1)).join('');
   $('#tree').innerHTML = kids(null).map(n => row(n, 0)).join('') || '<p class="hint">Aún no tienes sitios.</p>';
+  $('#catList').innerHTML = catsSorted().map(c => `<div class="node" style="--d:1"><span class="nname pickrow" style="border-style:dashed"><span>🏷️ ${esc(c.nombre)}</span><small>${items.filter(i => (i.categorias || []).includes(c.id)).length}</small></span><button class="round" data-cact="ren" data-id="${esc(c.id)}" aria-label="Renombrar ${esc(c.nombre)}">✏️</button><button class="round" data-cact="del" data-id="${esc(c.id)}" aria-label="Borrar ${esc(c.nombre)}">🗑️</button></div>`).join('')
+    || '<p class="hint">Aún no tienes categorías.</p>';
 }
+$('#addCat').onclick = async () => { if (await addCat(prompt('Nueva categoría (herramientas, juguetes…)'))) renderTree(); };
+$('#catList').onclick = async e => {
+  const b = e.target.closest('[data-cact]'); if (!b) return;
+  const c = cats.find(x => x.id === b.dataset.id); if (!c) return;
+  if (b.dataset.cact === 'ren') { const v = prompt('Nuevo nombre', c.nombre)?.trim(); if (v) { c.nombre = v; await put('categorias', c); renderTree(); } }
+  if (b.dataset.cact === 'del') {
+    const usadas = items.filter(i => (i.categorias || []).includes(c.id));
+    if (!confirm(`¿Borrar la categoría «${c.nombre}»?${usadas.length ? ` Se quitará de ${usadas.length} cosas (las cosas no se borran).` : ''}`)) return;
+    for (const it of usadas) { it.categorias = it.categorias.filter(x => x !== c.id); await put('items', it); }
+    await del('categorias', c.id); cats = cats.filter(x => x.id !== c.id); renderTree();
+  }
+};
 $('#goSitios').onclick = () => { renderTree(); go('sitios'); };
 $('#addTop').onclick = async () => { if (await addNode(prompt('Nombre del sitio (Casa, Almacén…)'), null)) renderTree(); };
 $('#tree').onclick = async e => {
@@ -409,7 +455,7 @@ $('#testKey').onclick = async () => {
 $('#export').onclick = async () => {
   const fotos = {};
   for (const id of refs()) { const b = await getFoto(id); if (b) fotos[id] = await b64(b); }
-  const file = new File([JSON.stringify({ app: 'dondeesta', v: 2, items, sitios: nodes, fotos })], `trastero-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
+  const file = new File([JSON.stringify({ app: 'dondeesta', v: 3, items, sitios: nodes, categorias: cats, fotos })], `trastero-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }); a.click();
   $('#bkMsg').textContent = `Copia con ${items.length} cosas descargada.`;
@@ -422,6 +468,7 @@ $('#importIn').onchange = async e => {
     if (d.app !== 'dondeesta' || !Array.isArray(d.items)) throw 0;
     for (const [id, data] of Object.entries(d.fotos || {})) { const r = await fetch('data:image/jpeg;base64,' + data); await putFoto(id, await r.blob()); await loadUrl(id); }
     for (const n of d.sitios || []) if (n?.id && n?.nombre) { await put('sitios', n); nodes = nodes.filter(x => x.id !== n.id).concat(n); }
+    for (const c of d.categorias || []) if (c?.id && c?.nombre) { await put('categorias', c); cats = cats.filter(x => x.id !== c.id).concat(c); }
     for (const it of d.items) if (it?.id && it?.nombre) { await put('items', it); items = items.filter(i => i.id !== it.id).concat(it); }
     await migrar();
     $('#bkMsg').textContent = `Importadas ${d.items.length} cosas.`;
@@ -431,7 +478,7 @@ $('#importIn').onchange = async e => {
 /* ---------- Arranque ---------- */
 (async () => {
   try {
-    [items, nodes] = await Promise.all([getAll('items'), getAll('sitios')]);
+    [items, nodes, cats] = await Promise.all([getAll('items'), getAll('sitios'), getAll('categorias')]);
     await migrar();
     const used = refs(), sobran = (await allFotoIds()).filter(id => !used.has(id));
     if (sobran.length) await gcFotos(sobran);
