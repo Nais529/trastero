@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trasteo</title>
+<meta name="theme-color" content="#c9a06c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trasteo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+/* Cartón kraft, tinta de rotulador y cinta azul: cada cosa es una etiqueta pegada en una caja. */
+@font-face{font-family:Marker;src:url(fonts/PermanentMarker.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4ede3,#17130f);--card:light-dark(#fffdf9,#27201a);--ink:light-dark(#1d1a16,#f1e9de);
+  --muted:light-dark(#6b6157,#b3a594);--kraft:light-dark(#c9a06c,#5e4429);--kraftInk:light-dark(#1d1a16,#f6ecdf);
+  --tape:light-dark(#2f6fdf,#7aa7ff);--onTape:light-dark(#fff,#0d1a33);--line:light-dark(#e2d6c6,#3a3028);--red:#c0392b;
+  --st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{overflow-x:clip;min-height:100dvh}
+[hidden]{display:none!important}
+.marker{font-family:Marker,"Comic Sans MS",cursive;font-weight:400;letter-spacing:.2px}
+.view{min-height:100dvh;padding-bottom:calc(110px + var(--sb))}
+.top{background:var(--kraft);color:var(--kraftInk);padding:calc(18px + var(--st)) 18px 18px}
+.bar{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.top h1{margin:0;font-size:clamp(34px,9vw,48px);line-height:1.05}
+.top h2{margin:0;font-size:28px;line-height:1.1;flex:1}
+.top p{margin:4px 0 14px;font-size:15px;opacity:.85}
+button{font:inherit;font-size:16px;font-weight:600;min-height:48px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink);padding:0 18px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--tape);outline-offset:2px}
+button.primary{background:var(--tape);border-color:var(--tape);color:var(--onTape)}
+button.ghost{border-color:transparent;background:none}
+button.danger{border-color:var(--red);color:var(--red)}
+button:disabled{opacity:.55}
+.round{width:48px;padding:0;border-radius:50%;border:0;background:none;font-size:22px;color:inherit}
+.search{display:flex;align-items:center;background:var(--card);border:2px solid var(--ink);border-radius:16px;padding-left:12px}
+.search input{flex:1;border:0;background:none;color:var(--ink);font:inherit;font-size:17px;padding:13px 4px;outline:none}
+.search:focus-within{outline:3px solid var(--tape);outline-offset:2px}
+.mic.on{color:var(--red);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.4}}
+#ask{width:100%;margin-top:10px}
+.answer{margin:12px 0 0;padding:12px 14px;background:var(--card);border-radius:12px;font-weight:500;color:var(--ink)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 18px 2px;scrollbar-width:none}
+.chip{flex:none;min-height:38px;padding:0 14px;border-width:1.5px;border-radius:999px;font-size:15px;font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:14px 18px;max-width:1100px;margin:0 auto}
+.card{display:flex;flex-direction:column;text-align:start;padding:0;overflow:hidden;border:1.5px solid var(--line);border-radius:12px;font-weight:400;min-height:0}
+.card img,.nofoto{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--line)}
+.nofoto{display:grid;place-items:center;font-size:34px;color:var(--muted)}
+.lbl{padding:8px 10px 10px;display:grid;gap:2px}
+.lbl b{font-size:18px;line-height:1.2}
+.loc{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.empty{grid-column:1/-1;text-align:center;padding:36px 12px;color:var(--muted)}
+.empty .marker{display:block;font-size:28px;color:var(--ink);margin-bottom:6px}
+.empty ol{text-align:start;display:inline-block;margin:10px 0 0;padding-left:20px}
+.fab{position:fixed;right:18px;bottom:calc(20px + var(--sb));min-height:64px;padding:0 26px;border-radius:999px;font-size:19px;box-shadow:0 8px 24px rgb(0 0 0/.28);z-index:5}
+.sheetbg{position:fixed;inset:0;background:rgb(0 0 0/.45);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:min(520px,100%);border-radius:20px 20px 0 0;padding:20px 18px calc(20px + var(--sb));display:grid;gap:10px}
+.sheet h3{margin:0 0 4px;font-size:24px}
+.big{min-height:64px;font-size:18px;display:flex;align-items:center;gap:14px;justify-content:flex-start}
+.big span{font-size:26px}
+.pad{padding:16px 18px;display:grid;gap:14px;max-width:640px;margin:0 auto}
+.photo{position:relative;display:grid;place-items:center;aspect-ratio:4/3;border:2px dashed var(--muted);border-radius:16px;background:var(--card);overflow:hidden;color:var(--muted);font-weight:600;text-align:center;padding:0;width:100%}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.photo .ph{display:grid;gap:4px;font-size:16px}.photo .ph b{font-size:40px}
+.link{background:none;border:0;min-height:40px;padding:0;color:var(--tape);font-weight:600;text-decoration:underline;justify-self:start}
+label.f{display:grid;gap:5px;font-size:14px;font-weight:600}
+input.t,textarea,select{font:inherit;font-size:17px;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+textarea{resize:vertical;min-height:84px}
+.note{position:relative}.note textarea{padding-right:54px}.note .round{position:absolute;right:2px;bottom:6px;color:var(--ink)}
+.box{border:1.5px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:10px;background:var(--card)}
+.box h4{margin:0;font-size:16px}
+.hint{font-size:14px;color:var(--muted);margin:0}
+.pinbox{position:relative;border-radius:12px;overflow:hidden;touch-action:manipulation;cursor:crosshair;background:var(--line)}
+.pinbox img{display:block;width:100%;max-height:70vh;object-fit:contain}
+.pin{position:absolute;width:34px;height:34px;margin:-34px 0 0 -17px;pointer-events:none}
+.pin::before{content:"";position:absolute;inset:0;background:var(--red);border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgb(0 0 0/.5)}
+.pin::after{content:"";position:absolute;left:50%;top:100%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:3px solid var(--red);animation:ring 1.4s infinite}
+@keyframes ring{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
+.actions{display:flex;gap:10px;flex-wrap:wrap}.actions>*{flex:1 1 140px}
+.stick{position:sticky;bottom:0;background:var(--bg);padding:12px 0 calc(12px + var(--sb))}
+.hero{width:100%;max-height:60vh;object-fit:cover;display:block;background:var(--line)}
+.where{font-size:20px;font-weight:600;display:flex;gap:8px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(14px + var(--st));background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:20;max-width:90vw;font-weight:500}
+.busy{display:inline-block;width:16px;height:16px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-3px;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- INICIO -->
+<section id="home" class="view">
+  <header class="top">
+    <div class="bar"><h1 class="marker">Trasteo</h1><button class="round" id="goAjustes" aria-label="Ajustes">⚙️</button></div>
+    <p id="count">&nbsp;</p>
+    <div class="search">
+      <span aria-hidden="true">🔍</span>
+      <input id="q" type="search" placeholder="¿Qué buscas?" aria-label="Buscar" autocomplete="off" enterkeyhint="search">
+      <button class="round mic" data-target="q" aria-label="Buscar hablando" hidden>🎙️</button>
+    </div>
+    <button id="ask" class="primary" hidden>✨ Preguntar a la IA</button>
+    <p id="answer" class="answer" aria-live="polite" hidden></p>
+  </header>
+  <nav class="chips" id="chips" aria-label="Lugares"></nav>
+  <main class="grid" id="list"></main>
+  <button class="fab primary" id="add">＋ Guardar algo</button>
+</section>
+
+<!-- ELEGIR CÓMO AÑADIR -->
+<div class="sheetbg" id="chooser" hidden>
+  <div class="sheet" role="dialog" aria-label="Guardar algo">
+    <h3 class="marker">Guardar algo</h3>
+    <button class="big primary" data-how="foto"><span>📷</span>Hacer una foto</button>
+    <button class="big" data-how="voz"><span>🎙️</span>Decirlo hablando</button>
+    <button class="big" data-how="texto"><span>✍️</span>Escribirlo</button>
+    <button class="ghost" data-how="">Cancelar</button>
+  </div>
+</div>
+
+<!-- FORMULARIO -->
+<section id="form" class="view" hidden>
+  <header class="top"><div class="bar"><button class="round back" aria-label="Volver">←</button><h2 class="marker" id="formTitle">Guardar algo</h2></div></header>
+  <div class="pad">
+    <button class="photo" id="photoBtn" type="button"><span class="ph"><b>📷</b>Hacer foto</span><img id="prev" alt="" hidden></button>
+    <button class="link" id="galeria" type="button">o elegir de la galería</button>
+    <input id="fotoCam" type="file" accept="image/*" capture="environment" hidden>
+    <input id="fotoGal" type="file" accept="image/*" hidden>
+    <div class="note">
+      <label class="f" for="nota">¿Qué es y dónde lo dejas?</label>
+      <textarea id="nota" placeholder="El compresor de las ruedas. En el garaje, estantería metálica, balda de abajo a la izquierda."></textarea>
+      <button class="round mic" data-target="nota" type="button" aria-label="Dictar">🎙️</button>
+    </div>
+    <button id="fill" type="button" hidden>✨ Que la IA lo rellene</button>
+    <label class="f">Nombre<input class="t" id="nombre" autocomplete="off"></label>
+    <label class="f">Dónde está<input class="t" id="ubicacion" list="lugares" autocomplete="off" placeholder="Garaje > Estantería metálica > Balda de abajo"></label>
+    <datalist id="lugares"></datalist>
+    <label class="f">Descripción<textarea id="descripcion" rows="3"></textarea></label>
+    <label class="f">Otras palabras para encontrarlo<input class="t" id="etiquetas" autocomplete="off" placeholder="inflador, ruedas, bici"></label>
+    <div class="box">
+      <h4>📍 Punto exacto <span class="hint">(opcional)</span></h4>
+      <p class="hint" id="sitioHint">Haz una foto del mueble o la estantería y toca justo donde está.</p>
+      <button id="reuse" type="button" hidden></button>
+      <button id="sitioBtn" type="button">📷 Foto del sitio</button>
+      <input id="sitioIn" type="file" accept="image/*" capture="environment" hidden>
+      <div class="pinbox" id="pinEdit" hidden><img id="sitioPrev" alt="Foto del sitio: toca para marcar"><span class="pin" id="pinE" hidden></span></div>
+      <button class="link" id="sitioQuitar" type="button" hidden>Quitar el punto exacto</button>
+    </div>
+    <div class="stick actions">
+      <button class="primary" id="save" type="button">Guardar</button>
+    </div>
+  </div>
+</section>
+
+<!-- DETALLE -->
+<section id="detail" class="view" hidden>
+  <header class="top"><div class="bar"><button class="round back" aria-label="Volver">←</button><h2 class="marker" id="dNombre"></h2></div></header>
+  <img class="hero" id="dFoto" alt="" hidden>
+  <div class="pad">
+    <div class="where"><span>📍</span><span id="dUbic"></span></div>
+    <div class="pinbox" id="dPinBox" hidden><img id="dSitio" alt="Foto del sitio con el punto exacto"><span class="pin" id="dPin"></span></div>
+    <p id="dDesc"></p>
+    <p class="hint" id="dFecha"></p>
+    <div class="actions">
+      <button class="primary" id="moved">Lo he movido</button>
+      <button id="edit">Editar</button>
+      <button class="danger" id="del">Borrar</button>
+    </div>
+  </div>
+</section>
+
+<!-- AJUSTES -->
+<section id="ajustes" class="view" hidden>
+  <header class="top"><div class="bar"><button class="round back" aria-label="Volver">←</button><h2 class="marker">Ajustes</h2></div></header>
+  <div class="pad">
+    <div class="box">
+      <h4>🤖 Conectar la IA (Claude)</h4>
+      <p class="hint">Sin IA la app funciona igual, pero rellenas tú los campos y la búsqueda es por palabras. Con IA: mira la foto, entiende lo que dices y encuentra cosas aunque no recuerdes el nombre.</p>
+      <p class="hint">La clave se consigue en <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (cuenta aparte de la suscripción de Claude, se paga por uso). Se guarda solo en este móvil.</p>
+      <label class="f">Clave de la API<input class="t" id="key" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+      <label class="f">Modelo<select id="model">
+        <option value="claude-opus-5-5">Claude Opus 5.5 — el más listo (≈ 2 cént. por cosa guardada)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 — equilibrado (≈ 1 cént.)</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 — el más barato (≈ 0,05 cént.)</option>
+      </select></label>
+      <p class="hint">Buscar con IA cuesta más cuanto más cosas tengas: con 200 objetos, ≈ 5 cént. por búsqueda con Opus y ≈ 0,1 cént. con Haiku. Precios aproximados.</p>
+      <div class="actions"><button class="primary" id="saveKey">Guardar</button><button id="testKey">Probar conexión</button></div>
+      <p class="hint" id="keyMsg" aria-live="polite"></p>
+    </div>
+    <div class="box">
+      <h4>💾 Copia de seguridad</h4>
+      <p class="hint">Todo se guarda solo en este móvil. Haz una copia de vez en cuando (incluye las fotos) y guárdala en iCloud, Drive o el PC.</p>
+      <div class="actions"><button id="export">Exportar copia</button><button id="import">Importar copia</button></div>
+      <input id="importIn" type="file" accept=".json,application/json" hidden>
+      <p class="hint" id="bkMsg" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "Trasteo",
+  "short_name": "Trasteo",
+  "description": "Apunta dónde guardas cada cosa con una foto y tu voz, y encuéntrala cuando la necesites.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4ede3",
+  "theme_color": "#c9a06c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
